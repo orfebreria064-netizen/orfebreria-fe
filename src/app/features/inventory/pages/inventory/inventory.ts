@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { MenuItem } from 'primeng/api';
+import { MenuModule } from 'primeng/menu';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -22,6 +24,7 @@ import { Material } from '../../../materials/models/material.model';
 import { MaterialsService } from '../../../materials/services/materials.service';
 import { GemDialog } from '../../components/gem-dialog/gem-dialog';
 import { ProductDialog } from '../../components/product-dialog/product-dialog';
+import { VitrinaExportService } from '../../services/vitrina-export.service';
 import {
   GEM_SHAPE_LABELS,
   GEM_TYPE_LABELS,
@@ -57,6 +60,7 @@ const units = (rows: { quantity?: number | null }[]): number => rows.reduce((a, 
     TableModule,
     TabsModule,
     TagModule,
+    MenuModule,
     EmptyState,
     PageHeader,
     StatCard,
@@ -95,6 +99,19 @@ const units = (rows: { quantity?: number | null }[]): number => rows.reduce((a, 
               </p-iconfield>
               <p-select [options]="categories" [(ngModel)]="category" optionLabel="label" optionValue="value" placeholder="Categoría" [showClear]="true" />
               <p-select [options]="productStatuses" [(ngModel)]="productStatus" optionLabel="label" optionValue="value" placeholder="Estado" [showClear]="true" />
+              <span class="toolbar-spacer"></span>
+              <p-button
+                label="Exportar"
+                icon="pi pi-download"
+                iconPos="left"
+                severity="secondary"
+                [outlined]="true"
+                [disabled]="!filteredProducts().length || exporting()"
+                [loading]="exporting()"
+                (onClick)="productMenu.toggle($event)"
+                ariaLabel="Exportar la lista filtrada"
+              />
+              <p-menu #productMenu [model]="productExport" [popup]="true" appendTo="body" />
             </div>
             @if (!filteredProducts().length && !loading()) {
               <app-empty-state icon="pi pi-star" message="No hay joyas con esos filtros." />
@@ -157,6 +174,19 @@ const units = (rows: { quantity?: number | null }[]): number => rows.reduce((a, 
             <div class="toolbar-filters">
               <p-select [options]="gemTypes" [(ngModel)]="gemType" optionLabel="label" optionValue="value" placeholder="Tipo" [showClear]="true" />
               <p-select [options]="gemStatuses" [(ngModel)]="gemStatus" optionLabel="label" optionValue="value" placeholder="Estado" [showClear]="true" />
+              <span class="toolbar-spacer"></span>
+              <p-button
+                label="Exportar"
+                icon="pi pi-download"
+                iconPos="left"
+                severity="secondary"
+                [outlined]="true"
+                [disabled]="!filteredGems().length || exporting()"
+                [loading]="exporting()"
+                (onClick)="gemMenu.toggle($event)"
+                ariaLabel="Exportar la lista filtrada"
+              />
+              <p-menu #gemMenu [model]="gemExport" [popup]="true" appendTo="body" />
             </div>
             <p-table [value]="filteredGems()" [loading]="loading()" [scrollable]="true" [tableStyle]="{ 'min-width': '1050px' }" [rowHover]="true" sortMode="single">
               <ng-template #header>
@@ -230,6 +260,9 @@ const units = (rows: { quantity?: number | null }[]): number => rows.reduce((a, 
     <app-gem-dialog [(visible)]="gemDialog" [gem]="editingGem()" (saved)="load()" />
   `,
   styles: `
+    .toolbar-spacer {
+      flex: 1;
+    }
     .kpis {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -286,6 +319,7 @@ export class Inventory implements OnInit {
   private readonly materialsService = inject(MaterialsService);
   private readonly notify = inject(NotifyService);
   private readonly auth = inject(AuthService);
+  private readonly exporter = inject(VitrinaExportService);
 
   protected readonly canWrite = this.auth.hasRole(...MODULE_ROLES.inventoryWrite);
   protected readonly canSeeCost = this.auth.hasRole('ADMIN', 'GERENTE');
@@ -313,6 +347,16 @@ export class Inventory implements OnInit {
   protected readonly gems = signal<Gem[]>([]);
   protected readonly materials = signal<Material[]>([]);
   protected readonly loading = signal(true);
+  protected readonly exporting = signal(false);
+
+  protected readonly productExport: MenuItem[] = [
+    { label: 'Excel (.xlsx)', icon: 'pi pi-file-excel', command: () => this.exportProducts('excel') },
+    { label: 'PDF', icon: 'pi pi-file-pdf', command: () => this.exportProducts('pdf') },
+  ];
+  protected readonly gemExport: MenuItem[] = [
+    { label: 'Excel (.xlsx)', icon: 'pi pi-file-excel', command: () => this.exportGems('excel') },
+    { label: 'PDF', icon: 'pi pi-file-pdf', command: () => this.exportGems('pdf') },
+  ];
 
   protected productDialog = false;
   protected gemDialog = false;
@@ -362,6 +406,42 @@ export class Inventory implements OnInit {
       this.notify.error(err, 'No se pudo cargar la vitrina.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** Filtros aplicados, en texto, para el encabezado del archivo. */
+  private productFilters(): string {
+    const parts = [
+      `Estado: ${this.productStatus ? PIECE_STATUS_LABELS[this.productStatus as keyof typeof PIECE_STATUS_LABELS] : 'Todos'}`,
+      `Categoría: ${this.category ? PRODUCT_CATEGORY_LABELS[this.category as keyof typeof PRODUCT_CATEGORY_LABELS] : 'Todas'}`,
+    ];
+    if (this.search.trim()) parts.push(`Búsqueda: "${this.search.trim()}"`);
+    return parts.join('  ·  ');
+  }
+
+  private gemFilters(): string {
+    return [
+      `Tipo: ${this.gemType ? GEM_TYPE_LABELS[this.gemType as keyof typeof GEM_TYPE_LABELS] : 'Todos'}`,
+      `Estado: ${this.gemStatus ? PIECE_STATUS_LABELS[this.gemStatus as keyof typeof PIECE_STATUS_LABELS] : 'Todos'}`,
+    ].join('  ·  ');
+  }
+
+  protected async exportProducts(format: 'excel' | 'pdf'): Promise<void> {
+    await this.runExport(() => this.exporter.products(format, this.filteredProducts(), this.productFilters(), this.canSeeCost));
+  }
+
+  protected async exportGems(format: 'excel' | 'pdf'): Promise<void> {
+    await this.runExport(() => this.exporter.gems(format, this.filteredGems(), this.gemFilters(), this.canSeeCost));
+  }
+
+  private async runExport(task: () => Promise<void>): Promise<void> {
+    this.exporting.set(true);
+    try {
+      await task();
+    } catch (err) {
+      this.notify.error(err, 'No se pudo generar el archivo.');
+    } finally {
+      this.exporting.set(false);
     }
   }
 

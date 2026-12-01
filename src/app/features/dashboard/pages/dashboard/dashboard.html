@@ -4,15 +4,18 @@
   <p-button label="Nuevo pedido" icon="pi pi-plus" routerLink="/orders/new" />
 </app-page-header>
 
+<app-period-filter [value]="period()" (changed)="setPeriod($event)" />
+
 @if (!data()) {
   <div class="kpis">
-    @for (i of [1, 2, 3, 4, 5, 6, 7]; track i) {
+    @for (i of [1, 2, 3, 4, 5, 6, 7, 8]; track i) {
       <p-skeleton height="5.2rem" />
     }
   </div>
   <div class="grid-cols" style="margin-top: 1rem"><p-skeleton height="18rem" /><p-skeleton height="18rem" /></div>
 } @else {
   @let d = data()!;
+  <div class="dash-body" [class.dash-body--loading]="loading()" [attr.aria-busy]="loading()">
   <div class="kpis">
     <app-stat-card label="Pedidos activos" [value]="d.kpis.active_orders" icon="pi pi-briefcase" tone="ink" link="/orders" />
     <app-stat-card label="En producción" [value]="d.kpis.in_production" icon="pi pi-cog" tone="orange" link="/production" />
@@ -25,15 +28,16 @@
       link="/orders"
       [queryParams]="{ overdue: '1' }"
     />
-    <app-stat-card label="Cotizaciones pendientes" [value]="d.kpis.pending_quotations" icon="pi pi-file-edit" tone="gold" link="/quotations" />
-    <app-stat-card label="Ventas del mes" [value]="withUsd(d.kpis.sales_month, d.kpis.sales_month_usd)" icon="pi pi-chart-line" tone="green" [hint]="'Cobrado: ' + withUsd(d.kpis.collected_month, d.kpis.collected_month_usd)" />
-    <app-stat-card label="Total por cobrar" [value]="withUsd(d.kpis.receivable, d.kpis.receivable_usd)" icon="pi pi-wallet" tone="red" link="/payments" />
+    <app-stat-card label="Ventas del periodo (con IGV)" [value]="withUsd(d.kpis.sales_period, d.kpis.sales_period_usd)" icon="pi pi-chart-line" tone="green" [hint]="salesHint()" />
+    <app-stat-card label="Cobrado en el periodo (con IGV)" [value]="withUsd(d.kpis.collected_period, d.kpis.collected_period_usd)" icon="pi pi-money-bill" tone="blue" [hint]="collectedHint()" link="/payments" />
+    <app-stat-card label="Por cobrar (con IGV)" [value]="withUsd(d.kpis.receivable, d.kpis.receivable_usd)" icon="pi pi-wallet" tone="red" hint="Al día de hoy" link="/payments" />
+    <app-stat-card label="Cotizaciones pendientes" [value]="d.kpis.pending_quotations" icon="pi pi-file-edit" tone="gold" hint="Al día de hoy" link="/quotations" />
   </div>
 
   <div class="dash-grid">
     <app-chart-card
       class="span-sales"
-      title="Ventas y cobranza por mes"
+      [title]="salesChart().title"
       kind="area"
       [labels]="salesChart().labels"
       [series]="salesChart().series"
@@ -83,7 +87,7 @@
       }
     </section>
     <app-chart-card
-      title="Pedidos por estado"
+      title="Pedidos del periodo por estado"
       [labels]="statusChart().labels"
       [series]="statusChart().series"
       [summary]="statusChart().summary"
@@ -93,7 +97,7 @@
       [format]="integer"
     />
     <app-chart-card
-      title="Pedidos por tipo de servicio"
+      title="Pedidos del periodo por servicio"
       kind="doughnut"
       totalCaption="pedidos"
       [labels]="serviceChart().labels"
@@ -101,7 +105,7 @@
       [format]="integer"
     />
     <app-chart-card
-      title="Producción por etapa actual"
+      title="Producción por etapa (hoy)"
       [labels]="stageChart().labels"
       [series]="stageChart().series"
       [summary]="stageChart().summary"
@@ -133,4 +137,5 @@
       </ng-template>
     </p-table>
   </section>
+  </div>
 }

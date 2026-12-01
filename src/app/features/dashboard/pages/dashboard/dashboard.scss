@@ -1,4 +1,14 @@
-// 7 KPI en dos filas sin huérfanos: 4 operativos (contadores) + 3 comerciales (montos, más anchos).
+// Mientras se recarga con otro periodo, el contenido anterior se atenúa en vez de desaparecer.
+.dash-body {
+  transition: opacity 0.15s;
+}
+
+.dash-body--loading {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+// 8 KPI en dos filas de 4: operativos de hoy (contadores) + comerciales (periodo y saldos).
 .kpis {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -6,10 +16,6 @@
 
   > * {
     grid-column: span 3;
-  }
-
-  > :nth-child(n + 5) {
-    grid-column: span 4;
   }
 }
 
