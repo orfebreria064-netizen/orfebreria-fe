@@ -43,7 +43,7 @@ export function periodLabel(from: string, to: string): string {
 }
 
 /**
- * Filtro de periodo del dashboard: atajos (este mes, mes anterior, 3 meses, este año), un mes concreto
+ * Filtro de periodo del dashboard: atajos (este mes, mes anterior, 3 meses, este año)
  * o un rango personalizado. Emite el rango en ISO; la página lo refleja en la URL.
  */
 @Component({
@@ -60,20 +60,6 @@ export function periodLabel(from: string, to: string): string {
         [allowEmpty]="false"
         size="small"
         ariaLabelledBy="period-caption"
-      />
-      <p-datepicker
-        [ngModel]="month()"
-        (ngModelChange)="pickMonth($event)"
-        view="month"
-        dateFormat="MM yy"
-        placeholder="Elegir mes"
-        [maxDate]="maxDate"
-        [readonlyInput]="true"
-        [showIcon]="true"
-        iconDisplay="input"
-        size="small"
-        inputStyleClass="period__month"
-        ariaLabel="Elegir un mes"
       />
       @if (preset() === 'custom') {
         <p-datepicker
@@ -107,10 +93,6 @@ export function periodLabel(from: string, to: string): string {
       background: var(--p-surface-0);
       border: 1px solid var(--p-surface-200);
       border-radius: var(--app-radius);
-    }
-    :host ::ng-deep .period__month {
-      width: 9.5rem;
-      text-transform: capitalize;
     }
     .period__label {
       display: inline-flex;
@@ -149,26 +131,15 @@ export class PeriodFilter {
   /** Atajo elegido explícitamente como "Personalizado" (aunque el rango coincida con otro atajo). */
   private readonly forceCustom = signal(false);
 
-  /** Atajo que coincide con el periodo actual; si no coincide ninguno, "Personalizado" (o ninguno si es un mes entero). */
-  protected readonly preset = computed<Preset | null>(() => {
+  /** Atajo que coincide con el periodo actual; si no coincide ninguno, "Personalizado". */
+  protected readonly preset = computed<Preset>(() => {
     if (this.forceCustom()) return 'custom';
     const v = this.value();
     for (const p of ['month', 'prev', 'quarter', 'year'] as const) {
       const r = presetPeriod(p);
       if (r.from === v.from && r.to === v.to) return p;
     }
-    return this.month() ? null : 'custom';
-  });
-
-  /** Mes del selector cuando el periodo es exactamente un mes (entero, o el actual hasta hoy). */
-  protected readonly month = computed<Date | null>(() => {
-    const v = this.value();
-    const a = fromIsoDate(v.from)!;
-    const b = fromIsoDate(v.to)!;
-    const monthEnd = new Date(a.getFullYear(), a.getMonth() + 1, 0);
-    const today = new Date();
-    const isCurrent = a.getFullYear() === today.getFullYear() && a.getMonth() === today.getMonth() && v.to === toIsoDate(today);
-    return a.getDate() === 1 && (v.to === toIsoDate(monthEnd) || isCurrent) && b.getMonth() === a.getMonth() ? a : null;
+    return 'custom';
   });
 
   protected readonly label = computed(() => periodLabel(this.value().from, this.value().to));
@@ -190,13 +161,6 @@ export class PeriodFilter {
     this.changed.emit(presetPeriod(p));
   }
 
-  protected pickMonth(d: Date | null): void {
-    if (!d) return;
-    this.forceCustom.set(false);
-    const today = new Date();
-    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-    this.changed.emit({ from: toIsoDate(new Date(d.getFullYear(), d.getMonth(), 1))!, to: toIsoDate(end > today ? today : end)! });
-  }
 
   protected pickRange(): void {
     const [a, b] = this.range ?? [];
