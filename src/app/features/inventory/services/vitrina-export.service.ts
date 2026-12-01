@@ -139,12 +139,9 @@ export class VitrinaExportService {
       { header: 'Moneda', kind: 'text', get: (p) => p.currency, width: 8 },
       { header: 'Precio sin IGV', kind: 'money', get: (p) => p.price, width: 15, pdf: 11.5 },
       { header: 'Precio con IGV', kind: 'money', get: gross, width: 15, pdf: 11.5 },
-      { header: 'Valor sin IGV', kind: 'money', get: (p) => n(p.price) * n(p.quantity), width: 16, pdf: 12.5, total: 'money' },
-      { header: 'Valor con IGV', kind: 'money', get: value, width: 16, pdf: 12.5, total: 'money' },
     ];
     if (withCost) {
       cols.push(
-        { header: 'Costo unit.', kind: 'money', get: (p) => p.cost || null, width: 14, pdf: 12.5 },
         { header: 'Margen', kind: 'pct', get: (p) => (n(p.price) && n(p.cost) ? (n(p.price) - n(p.cost)) / n(p.price) : null), width: 9, pdf: 8 },
       );
     }
@@ -200,10 +197,7 @@ export class VitrinaExportService {
       { header: 'Moneda', kind: 'text', get: (g) => g.currency, width: 8 },
       { header: 'Precio sin IGV', kind: 'money', get: (g) => g.price, width: 15, pdf: 13 },
       { header: 'Precio con IGV', kind: 'money', get: gross, width: 15, pdf: 13 },
-      { header: 'Valor sin IGV', kind: 'money', get: (g) => n(g.price) * n(g.quantity), width: 16, pdf: 14, total: 'money' },
-      { header: 'Valor con IGV', kind: 'money', get: value, width: 16, pdf: 14, total: 'money' },
     ];
-    if (withCost) cols.push({ header: 'Costo unit.', kind: 'money', get: (g) => g.cost || null, width: 14, pdf: 13 });
     const carats = (g: Gem) => n(g.carat) * Math.max(n(g.quantity), 1);
     return {
       title: 'Vitrina · Piedras y diamantes',
@@ -366,8 +360,8 @@ export class VitrinaExportService {
   private excelTotals<T>(ws: Worksheet, s: Sheet<T>, firstData: number, lastData: number): void {
     const curCol = s.cols.findIndex((c) => c.header === 'Moneda') + 1;
     const letter = (i: number) => ws.getColumn(i).letter;
-    const currencies = (['PEN', 'USD'] as Currency[]).filter((c) => s.rows.some((r) => s.currency(r) === c));
-    const labelSpan = Math.max(1, s.cols.findIndex((c) => c.total) );
+    const currencies = this.totalCurrencies(s, s.cols);
+    const labelSpan = Math.max(1, s.cols.findIndex((c) => c.total));
     currencies.forEach((cur, k) => {
       const rowN = lastData + 2 + k;
       const row = ws.getRow(rowN);
@@ -508,7 +502,7 @@ export class VitrinaExportService {
     // Tabla: anchos proporcionales al peso de cada columna.
     const usable = width - M * 2;
     const weight = cols.reduce((a, c) => a + (c.pdf ?? 0), 0);
-    const currencies = (['PEN', 'USD'] as Currency[]).filter((c) => s.rows.some((r) => s.currency(r) === c));
+    const currencies = this.totalCurrencies(s, cols);
     // Totales: "Total" ocupa las columnas sin total; la primera fila lleva las cantidades y cada moneda su monto.
     const labelSpan = Math.max(1, cols.findIndex((c) => c.total));
     const foot = currencies.map((cur, k) => [
@@ -625,6 +619,12 @@ export class VitrinaExportService {
   }
 
   // ------------------------------------------------------------ utilidades
+
+  /** Monedas de la fila de totales: una fila por moneda si hay montos que sumar; si no, una sola (cantidades). */
+  private totalCurrencies<T>(s: Sheet<T>, cols: Col<T>[]): Currency[] {
+    const present = (['PEN', 'USD'] as Currency[]).filter((c) => s.rows.some((r) => s.currency(r) === c));
+    return cols.some((c) => c.total === 'money') ? present : present.slice(0, 1);
+  }
 
   private groups<T>(s: Sheet<T>): { name: string; count: number; units: number; carats: number; pen: number; usd: number }[] {
     const map = new Map<string, { name: string; count: number; units: number; carats: number; pen: number; usd: number }>();
